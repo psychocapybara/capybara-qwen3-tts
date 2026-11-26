@@ -16,17 +16,25 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TTS_LANG=Korean
 
 # 참조 음성(mp3) 디코딩과 torchaudio/sox 백엔드용 시스템 패키지
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-        ffmpeg libsndfile1 sox libsox-fmt-all ca-certificates curl \
- && rm -rf /var/lib/apt/lists/*
+# apt 미러 동기화 중 일시 오류(예: "File has unexpected size ... Mirror sync in progress?")를 견디도록 재시도한다.
+RUN set -e; \
+    for i in 1 2 3 4 5; do \
+        if apt-get update -o Acquire::Retries=5; then break; fi; \
+        if [ "$i" = "5" ]; then echo "apt-get update 5회 모두 실패"; exit 1; fi; \
+        echo "apt-get update 재시도 $i"; \
+        sleep 15; \
+    done; \
+    apt-get install -y --no-install-recommends \
+        ffmpeg libsndfile1 sox libsox-fmt-all ca-certificates curl; \
+    rm -rf /var/lib/apt/lists/*
 
 # qwen-tts 는 transformers==4.57.3, accelerate==1.12.0, librosa, torchaudio 등을 함께 설치한다.
 # torch/torchaudio 는 베이스 이미지의 2.4.0(cu124)을 그대로 쓴다(기존 부팅 방식에서 검증된 조합).
-RUN pip install --no-cache-dir qwen-tts soundfile "gradio>=4.44" huggingface_hub
+RUN pip install --no-cache-dir --retries 10 --timeout 120 qwen-tts soundfile "gradio>=4.44" huggingface_hub
 
 # 빌드 시점에 모델 4.5GB 를 이미지에 미리 저장한다.
-RUN python3 -c "from huggingface_hub import snapshot_download; p = snapshot_download('Qwen/Qwen3-TTS-12Hz-1.7B-Base'); print('model at', p)" \
+ENV HF_HUB_DOWNLOAD_TIMEOUT=120
+RUN python3 -c "from huggingface_hub import snapshot_download; p = snapshot_download('Qwen/Qwen3-TTS-12Hz-1.7B-Base', max_workers=4); print('model at', p)" \
  && du -sh /opt/hf/hub/*
 
 COPY app.py /app/app.py
