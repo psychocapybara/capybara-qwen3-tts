@@ -30,7 +30,10 @@ RUN set -e; \
 
 # qwen-tts 는 transformers==4.57.3, accelerate==1.12.0, librosa, torchaudio 등을 함께 설치한다.
 # torch/torchaudio 는 베이스 이미지의 2.4.0(cu124)을 그대로 쓴다(기존 부팅 방식에서 검증된 조합).
-RUN pip install --no-cache-dir --retries 10 --timeout 120 qwen-tts soundfile "gradio>=4.44" huggingface_hub
+# gradio 6.x 는 launch(show_api=...) 인자를 없앴다(app.py 가 show_api=True 를 넘긴다).
+# 실제로 가동에 성공했던 5.x 로 고정하고, 아래에서 시그니처를 빌드 시점에 검증한다.
+RUN pip install --no-cache-dir --retries 10 --timeout 120 qwen-tts soundfile "gradio==5.49.1" huggingface_hub \
+ && python3 -c "import inspect, gradio as gr; sig = inspect.signature(gr.Blocks.launch); assert 'show_api' in sig.parameters, 'gradio %s: launch(show_api=) 없음' % gr.__version__; print('gradio', gr.__version__, 'OK')"
 
 # 빌드 시점에 모델 4.5GB 를 이미지에 미리 저장한다.
 ENV HF_HUB_DOWNLOAD_TIMEOUT=120
@@ -38,6 +41,7 @@ RUN python3 -c "from huggingface_hub import snapshot_download; p = snapshot_down
  && du -sh /opt/hf/hub/*
 
 COPY app.py /app/app.py
+RUN python3 -m py_compile /app/app.py && echo "app.py compile OK"
 WORKDIR /app
 
 EXPOSE 7860
