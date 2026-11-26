@@ -122,4 +122,10 @@ with gr.Blocks(title="Qwen3-TTS Studio (ephemeral)") as demo:
         studio_btn.click(clone_voice_studio, [ref_audio, ref_text, target],
                          [out_audio, status], api_name="clone_voice_studio")
 
-demo.queue().launch(server_name="0.0.0.0", server_port=PORT, show_api=True, show_error=True)
+demo.queue().launch(
+    server_name="0.0.0.0",
+    server_port=PORT,
+    show_api=True,
+    show_error=True,
+    allowed_paths=[WORK_DIR, "/workspace", "/app", "/tmp"],
+)
